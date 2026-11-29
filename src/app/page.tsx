@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { ChevronLeft, ChevronRight, Flame, LogOut, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flame, Loader2, LogOut, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,6 +41,8 @@ export default function Home() {
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
   const [saving, setSaving] = useState(false);
+  const [estimating, setEstimating] = useState(false);
+  const [estimateNote, setEstimateNote] = useState("");
 
   useEffect(() => {
     getSupabaseClient()
@@ -102,6 +104,34 @@ export default function Home() {
     setEditing(null);
     setName("");
     setCalories("");
+    setEstimateNote("");
+  };
+
+  // Ask Claude for this item's calories and put the result in the kcal field
+  // (the user can still change it before saving).
+  const estimateCalories = async () => {
+    if (!name.trim()) return;
+    setEstimating(true);
+    setEstimateNote("");
+    try {
+      const res = await authedFetch("/api/calories", {
+        method: "POST",
+        body: JSON.stringify({ names: [name.trim()] }),
+      });
+      const json = await res.json().catch(() => ({}));
+      const item = json.items?.[0];
+      if (!res.ok || item?.calories == null) {
+        setEstimateNote(json.error ?? "推定できませんでした");
+        return;
+      }
+      setCalories(String(item.calories));
+      setEstimateNote(`AI推定: ${item.portion ? `${item.portion}として ` : ""}${formatKcal(item.calories)}`);
+    } catch (e) {
+      console.error(e);
+      setEstimateNote("推定できませんでした");
+    } finally {
+      setEstimating(false);
+    }
   };
 
   const changeDate = (date: string) => {
@@ -114,6 +144,7 @@ export default function Home() {
     setEditing(entry);
     setName(entry.name);
     setCalories(String(entry.calories));
+    setEstimateNote("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -254,21 +285,44 @@ export default function Home() {
               <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
                 <div className="flex-1 space-y-1.5">
                   <Label htmlFor="name">食べたもの</Label>
-                  <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 朝ごはん" maxLength={200} required />
-                </div>
-                <div className="sm:w-36 space-y-1.5">
-                  <Label htmlFor="calories">カロリー (kcal)</Label>
                   <Input
-                    id="calories"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={100000}
-                    step={1}
-                    value={calories}
-                    onChange={(e) => setCalories(e.target.value)}
+                    id="name"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setEstimateNote("");
+                    }}
+                    placeholder="例: 牛丼 並盛"
+                    maxLength={200}
                     required
                   />
+                </div>
+                <div className="sm:w-48 space-y-1.5">
+                  <Label htmlFor="calories">カロリー (kcal)</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="calories"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={100000}
+                      step={1}
+                      value={calories}
+                      onChange={(e) => setCalories(e.target.value)}
+                      required
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="shrink-0 px-3"
+                      onClick={estimateCalories}
+                      disabled={!name.trim() || estimating}
+                      title="品名からカロリーを AI で推定"
+                    >
+                      {estimating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                      <span className="ml-1">推定</span>
+                    </Button>
+                  </div>
                 </div>
                 <div className="flex gap-2">
                   <Button type="submit" disabled={saving} className="flex-1 sm:flex-none">
@@ -288,6 +342,7 @@ export default function Home() {
                   )}
                 </div>
               </div>
+              {estimateNote && <p className="text-xs text-muted-foreground">{estimateNote}</p>}
             </form>
           </CardContent>
         </Card>
