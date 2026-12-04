@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  BASE_COLUMNS,
   ENTRIES_TABLE,
-  ENTRY_COLUMNS,
-  ENTRY_COLUMNS_WITHOUT_PROTEIN,
   getRequestUser,
   getSupabaseServiceClient,
-  isMissingProteinColumn,
+  withNutrientColumns,
 } from "@/lib/supabase";
 import { isDateKey, parseEntryInput } from "@/lib/validate";
 
@@ -22,19 +21,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "from and to must be YYYY-MM-DD" }, { status: 400 });
   }
 
-  const query = (columns: string) =>
+  const { data, error } = await withNutrientColumns((nutrients) =>
     getSupabaseServiceClient()
       .from(ENTRIES_TABLE)
-      .select(columns)
+      .select([...BASE_COLUMNS, ...nutrients].join(", "))
       .eq("user_id", user.id)
       .gte("eaten_on", from)
       .lte("eaten_on", to)
       .order("eaten_on", { ascending: true })
-      .order("created_at", { ascending: true });
-
-  let { data, error } = await query(ENTRY_COLUMNS);
-  // Keep the app working until migration 002 has been run.
-  if (isMissingProteinColumn(error)) ({ data, error } = await query(ENTRY_COLUMNS_WITHOUT_PROTEIN));
+      .order("created_at", { ascending: true })
+  );
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json(data);
@@ -62,7 +58,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await getSupabaseServiceClient()
     .from(ENTRIES_TABLE)
     .insert(inputs)
-    .select(ENTRY_COLUMNS_WITHOUT_PROTEIN);
+    .select(BASE_COLUMNS.join(", "));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json(isBatch ? data : data[0], { status: 201 });

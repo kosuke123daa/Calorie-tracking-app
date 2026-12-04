@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  BASE_COLUMNS,
   ENTRIES_TABLE,
-  ENTRY_COLUMNS_WITHOUT_PROTEIN,
   getRequestUser,
   getSupabaseServiceClient,
-  isMissingProteinColumn,
+  withNutrientColumns,
 } from "@/lib/supabase";
 import { parseEntryInput } from "@/lib/validate";
 
@@ -38,19 +38,21 @@ export async function PUT(request: NextRequest, context: Context) {
   if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
   if (!current) return notFound();
 
-  // A protein estimate no longer matches once the food or its amount changes.
+  // Nutrient estimates no longer match once the food or its amount changes.
   const stale = current.name !== input.name || current.calories !== input.calories;
-  const update = (extra: Record<string, unknown>) =>
+  const { data, error } = await withNutrientColumns((nutrients) =>
     supabase
       .from(ENTRIES_TABLE)
-      .update({ ...input, ...extra, updated_at: new Date().toISOString() })
+      .update({
+        ...input,
+        ...(stale ? Object.fromEntries(nutrients.map((c) => [c, null])) : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", id)
       .eq("user_id", user.id)
-      .select(ENTRY_COLUMNS_WITHOUT_PROTEIN)
-      .maybeSingle();
-
-  let { data, error } = await update(stale ? { protein_g: null } : {});
-  if (stale && isMissingProteinColumn(error)) ({ data, error } = await update({}));
+      .select(BASE_COLUMNS.join(", "))
+      .maybeSingle()
+  );
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   if (!data) return notFound();

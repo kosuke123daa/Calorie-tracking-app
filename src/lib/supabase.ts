@@ -2,14 +2,32 @@ import { createClient, SupabaseClient, User } from "@supabase/supabase-js";
 
 export const ENTRIES_TABLE = "calorie_app_entries";
 
-const BASE_COLUMNS = "id, eaten_on, name, calories, created_at, updated_at";
-/** Columns returned to the client. protein_g comes from migration 002. */
-export const ENTRY_COLUMNS = `${BASE_COLUMNS}, protein_g`;
-export const ENTRY_COLUMNS_WITHOUT_PROTEIN = BASE_COLUMNS;
+export const BASE_COLUMNS = ["id", "eaten_on", "name", "calories", "created_at", "updated_at"];
+/** Estimated nutrients, added by later migrations (002: protein_g, 003: vitamin_d_ug). */
+export const NUTRIENT_COLUMNS = ["protein_g", "vitamin_d_ug"] as const;
+export type NutrientColumn = (typeof NUTRIENT_COLUMNS)[number];
 
-/** True when a query failed because migration 002 (protein_g) hasn't been applied yet. */
-export function isMissingProteinColumn(error: { message: string } | null) {
-  return !!error && error.message.includes("protein_g");
+/** The nutrient column a failed query complained about, if its migration hasn't been run yet. */
+export function missingNutrientColumn(error: { message: string } | null): NutrientColumn | null {
+  if (!error) return null;
+  return NUTRIENT_COLUMNS.find((c) => error.message.includes(c)) ?? null;
+}
+
+/**
+ * Runs a query that uses the nutrient columns. If the database rejects one
+ * because its migration hasn't been applied, that column is dropped and the
+ * query retried, so the rest of the app keeps working.
+ */
+export async function withNutrientColumns<T>(
+  run: (columns: NutrientColumn[]) => PromiseLike<{ data: T; error: { message: string } | null }>
+) {
+  const columns: NutrientColumn[] = [...NUTRIENT_COLUMNS];
+  for (;;) {
+    const result = await run(columns);
+    const missing = missingNutrientColumn(result.error);
+    if (!missing || !columns.includes(missing)) return result;
+    columns.splice(columns.indexOf(missing), 1);
+  }
 }
 
 let client: SupabaseClient | null = null;

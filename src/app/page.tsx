@@ -14,7 +14,7 @@ import { addDays, cn, formatDateLabel, formatKcal, toDateKey } from "@/lib/utils
 import type { CalorieEntry } from "@/types/calorie";
 import type { DailyTotal } from "@/components/calorie/CalorieChart";
 import { PhotoEstimate } from "@/components/calorie/PhotoEstimate";
-import { formatGrams, ProteinEstimate } from "@/components/calorie/ProteinEstimate";
+import { formatGrams, formatMicrograms, NutrientEstimate } from "@/components/calorie/NutrientEstimate";
 
 const CalorieChart = dynamic(
   () => import("@/components/calorie/CalorieChart").then((m) => m.CalorieChart),
@@ -245,7 +245,7 @@ export default function Home() {
               <span className="text-2xl font-bold tabular-nums">{formatKcal(dayTotal)}</span>
             </div>
 
-            <ProteinEstimate date={selectedDate} entries={dayEntries} onSaved={fetchEntries} />
+            <NutrientEstimate date={selectedDate} entries={dayEntries} onSaved={fetchEntries} />
 
             {dayEntries.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-4">
@@ -261,8 +261,15 @@ export default function Home() {
                     <span className="flex-1 min-w-0 truncate">{entry.name}</span>
                     <span className="flex flex-col items-end leading-tight">
                       <span className="tabular-nums text-sm font-medium">{formatKcal(entry.calories)}</span>
-                      {entry.protein_g != null && (
-                        <span className="tabular-nums text-xs text-muted-foreground">P {formatGrams(Number(entry.protein_g))}</span>
+                      {(entry.protein_g != null || entry.vitamin_d_ug != null) && (
+                        <span className="tabular-nums text-xs text-muted-foreground">
+                          {[
+                            entry.protein_g != null && `P ${formatGrams(Number(entry.protein_g))}`,
+                            entry.vitamin_d_ug != null && `D ${formatMicrograms(Number(entry.vitamin_d_ug))}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
                       )}
                     </span>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(entry)} aria-label="編集">

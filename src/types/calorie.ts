@@ -4,6 +4,7 @@ export interface CalorieEntry {
   name: string;
   calories: number;
   protein_g?: number | null; // estimated protein (g); null = not estimated
+  vitamin_d_ug?: number | null; // estimated vitamin D (µg); null = not estimated
   created_at?: string;
   updated_at?: string;
 }

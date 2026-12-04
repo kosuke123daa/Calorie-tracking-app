@@ -8,7 +8,7 @@ Next.js 16 (App Router) + Supabase。Vercel にデプロイする前提。
 - 日付ごとに「食べたもの / kcal」を追加・編集・削除
 - 品名からカロリーを Claude で推定して kcal 欄に入れる（そのまま直して登録できる）
 - 料理の写真から品ごとのカロリーを Claude で推定 → 内容を確認・修正して登録
-- その日に食べたものからたんぱく質量を Claude で推定して品ごとに保存（品名や kcal を変えると未推定に戻る）
+- その日に食べたものからたんぱく質・ビタミンDを Claude で推定して品ごとに保存（品名や kcal を変えると未推定に戻る）
 - 日ごとの合計カロリーを棒グラフ表示（7 / 30 / 90 日）。バーをタップするとその日を表示
 - Supabase Auth のメール+パスワードでログイン（他アプリと同じユーザーでログイン可）
 
@@ -26,6 +26,7 @@ Salary-Management などと同じ Supabase プロジェクトを使う前提で�
 1. Supabase ダッシュボードの SQL Editor で `supabase/migrations/` の SQL を番号順に実行
    - [`001_create_calorie_app_entries.sql`](supabase/migrations/001_create_calorie_app_entries.sql)
    - [`002_add_protein_g.sql`](supabase/migrations/002_add_protein_g.sql)
+   - [`003_add_vitamin_d_ug.sql`](supabase/migrations/003_add_vitamin_d_ug.sql)
 2. Vercel のプロジェクトに環境変数を設定（値は他アプリと同じ Supabase のもの）
 
    | 変数 | 内容 |
