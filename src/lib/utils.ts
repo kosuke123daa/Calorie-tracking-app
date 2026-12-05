@@ -33,3 +33,23 @@ export function formatDateLabel(key: string): string {
   const weekday = ["日", "月", "火", "水", "木", "金", "土"][date.getDay()];
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 (${weekday})`;
 }
+
+/** Daily energy baseline used to estimate fat gain/loss (kcal). */
+export const BASELINE_KCAL = 2500;
+/** Rough energy content of 1 kg of body fat (kcal). */
+export const KCAL_PER_KG_FAT = 7200;
+
+/** Estimated body fat change (g) for a day's intake against the baseline. */
+export function fatChangeGrams(intakeKcal: number): number {
+  return ((intakeKcal - BASELINE_KCAL) / KCAL_PER_KG_FAT) * 1000;
+}
+
+const signed = (v: number, digits: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(digits)}`;
+
+export function formatFatGrams(g: number): string {
+  return `${signed(Math.round(g), 0)} g`;
+}
+
+export function formatFatKg(g: number): string {
+  return `${signed(g / 1000, 2)} kg`;
+}

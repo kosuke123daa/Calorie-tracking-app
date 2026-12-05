@@ -10,9 +10,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getSupabaseClient } from "@/lib/supabase";
 import { authedFetch } from "@/lib/api";
-import { addDays, cn, formatDateLabel, formatKcal, toDateKey } from "@/lib/utils";
+import {
+  addDays,
+  BASELINE_KCAL,
+  cn,
+  fatChangeGrams,
+  formatDateLabel,
+  formatFatGrams,
+  formatFatKg,
+  formatKcal,
+  KCAL_PER_KG_FAT,
+  toDateKey,
+} from "@/lib/utils";
 import type { CalorieEntry } from "@/types/calorie";
 import type { DailyTotal } from "@/components/calorie/CalorieChart";
+import type { FatPoint } from "@/components/calorie/FatChart";
 import { PhotoEstimate } from "@/components/calorie/PhotoEstimate";
 import { formatGrams, formatMicrograms, NutrientEstimate } from "@/components/calorie/NutrientEstimate";
 
@@ -23,6 +35,11 @@ const CalorieChart = dynamic(
     loading: () => <div className="h-[280px] flex items-center justify-center text-muted-foreground">読み込み中...</div>,
   }
 );
+
+const FatChart = dynamic(() => import("@/components/calorie/FatChart").then((m) => m.FatChart), {
+  ssr: false,
+  loading: () => <div className="h-[240px] flex items-center justify-center text-muted-foreground">読み込み中...</div>,
+});
 
 const RANGES = [7, 30, 90] as const;
 
@@ -94,7 +111,20 @@ export default function Home() {
     });
   }, [rangeEntries, range, rangeStart]);
 
+  // Cumulative fat change over the chart range. Days without records are skipped
+  // (their intake is unknown), so the line stays flat there.
+  const fatData: FatPoint[] = useMemo(() => {
+    let cumulative = 0;
+    return chartData.map((d) => {
+      const dayGrams = d.calories > 0 ? fatChangeGrams(d.calories) : null;
+      cumulative += dayGrams ?? 0;
+      return { date: d.date, dayGrams, cumulativeGrams: cumulative };
+    });
+  }, [chartData]);
+  const fatTotal = fatData.length ? fatData[fatData.length - 1].cumulativeGrams : 0;
+
   const dayTotal = dayEntries.reduce((s, e) => s + e.calories, 0);
+  const dayFat = dayEntries.length > 0 ? fatChangeGrams(dayTotal) : null;
   const recordedDays = chartData.filter((d) => d.calories > 0);
   const average = recordedDays.length
     ? Math.round(recordedDays.reduce((s, d) => s + d.calories, 0) / recordedDays.length)
@@ -245,6 +275,26 @@ export default function Home() {
               <span className="text-2xl font-bold tabular-nums">{formatKcal(dayTotal)}</span>
             </div>
 
+            {dayFat !== null && (
+              <div className="flex items-center justify-between gap-2 px-4 -mt-2">
+                <div className="min-w-0">
+                  <p className="text-sm text-muted-foreground">脂肪の増減（推定）</p>
+                  <p className="text-xs text-muted-foreground">
+                    基準 {formatKcal(BASELINE_KCAL)} 比 {dayTotal - BASELINE_KCAL >= 0 ? "+" : "−"}
+                    {formatKcal(Math.abs(dayTotal - BASELINE_KCAL))}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "text-lg font-semibold tabular-nums whitespace-nowrap",
+                    dayFat > 0 ? "text-orange-600 dark:text-orange-400" : "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {formatFatGrams(dayFat)}
+                </span>
+              </div>
+            )}
+
             <NutrientEstimate date={selectedDate} entries={dayEntries} onSaved={fetchEntries} />
 
             {dayEntries.length === 0 ? (
@@ -382,6 +432,28 @@ export default function Home() {
           </CardHeader>
           <CardContent>
             <CalorieChart data={chartData} selectedDate={selectedDate} onSelectDate={changeDate} />
+          </CardContent>
+        </Card>
+
+        {/* Cumulative fat change */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">脂肪の増減（累計・推定）</CardTitle>
+            <CardDescription>
+              直近{range}日で{" "}
+              <span
+                className={cn(
+                  "font-semibold tabular-nums",
+                  fatTotal > 0 ? "text-orange-600 dark:text-orange-400" : "text-emerald-600 dark:text-emerald-400"
+                )}
+              >
+                {formatFatKg(fatTotal)}
+              </span>
+              （1日 {formatKcal(BASELINE_KCAL)} を基準、脂肪1kg = {formatKcal(KCAL_PER_KG_FAT)} で計算。記録のない日は含めない）
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FatChart data={fatData} selectedDate={selectedDate} onSelectDate={changeDate} />
           </CardContent>
         </Card>
       </main>

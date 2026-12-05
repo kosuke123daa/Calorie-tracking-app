@@ -1,7 +1,7 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatDateLabel, formatKcal } from "@/lib/utils";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { BASELINE_KCAL, fatChangeGrams, formatDateLabel, formatFatGrams, formatKcal } from "@/lib/utils";
 
 export interface DailyTotal {
   date: string; // YYYY-MM-DD
@@ -26,6 +26,9 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: Array<{
     <div className="rounded-lg border bg-background p-3 shadow-lg">
       <p className="text-sm font-semibold">{formatDateLabel(point.date)}</p>
       <p className="text-sm text-primary">{formatKcal(point.calories)}</p>
+      {point.calories > 0 && (
+        <p className="text-xs text-muted-foreground">脂肪 {formatFatGrams(fatChangeGrams(point.calories))}</p>
+      )}
     </div>
   );
 }
@@ -41,7 +44,17 @@ export function CalorieChart({ data, selectedDate, onSelectDate }: Props) {
           tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
           minTickGap={12}
         />
-        <YAxis width={48} tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} />
+        <YAxis
+          width={48}
+          domain={[0, (max: number) => Math.ceil((Math.max(max, BASELINE_KCAL) * 1.1) / 500) * 500]}
+          tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+        />
+        <ReferenceLine
+          y={BASELINE_KCAL}
+          stroke="var(--color-muted-foreground)"
+          strokeDasharray="4 4"
+          label={{ value: "基準", position: "insideTopRight", fontSize: 10, fill: "var(--color-muted-foreground)" }}
+        />
         <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--color-muted)" }} />
         <Bar
           dataKey="calories"
