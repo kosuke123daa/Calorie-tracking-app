@@ -23,8 +23,7 @@ import {
   toDateKey,
 } from "@/lib/utils";
 import type { CalorieEntry } from "@/types/calorie";
-import type { DailyTotal } from "@/components/calorie/CalorieChart";
-import type { FatPoint } from "@/components/calorie/FatChart";
+import type { DailyPoint } from "@/components/calorie/CalorieChart";
 import { PhotoEstimate } from "@/components/calorie/PhotoEstimate";
 import { formatGrams, formatMicrograms, NutrientEstimate } from "@/components/calorie/NutrientEstimate";
 
@@ -35,11 +34,6 @@ const CalorieChart = dynamic(
     loading: () => <div className="h-[280px] flex items-center justify-center text-muted-foreground">読み込み中...</div>,
   }
 );
-
-const FatChart = dynamic(() => import("@/components/calorie/FatChart").then((m) => m.FatChart), {
-  ssr: false,
-  loading: () => <div className="h-[240px] flex items-center justify-center text-muted-foreground">読み込み中...</div>,
-});
 
 const RANGES = [7, 30, 90] as const;
 
@@ -102,26 +96,21 @@ export default function Home() {
     if (authChecked) fetchEntries();
   }, [authChecked, fetchEntries]);
 
-  const chartData: DailyTotal[] = useMemo(() => {
+  // Daily totals plus the estimated fat change. Days without records are
+  // skipped for fat (their intake is unknown), so the cumulative line stays flat.
+  const chartData: DailyPoint[] = useMemo(() => {
     const totals = new Map<string, number>();
     for (const e of rangeEntries) totals.set(e.eaten_on, (totals.get(e.eaten_on) ?? 0) + e.calories);
+    let cumulative = 0;
     return Array.from({ length: range }, (_, i) => {
       const date = addDays(rangeStart, i);
-      return { date, calories: totals.get(date) ?? 0 };
+      const calories = totals.get(date) ?? 0;
+      const fatGrams = calories > 0 ? fatChangeGrams(calories) : null;
+      cumulative += fatGrams ?? 0;
+      return { date, calories, fatGrams, cumulativeFatGrams: cumulative };
     });
   }, [rangeEntries, range, rangeStart]);
-
-  // Cumulative fat change over the chart range. Days without records are skipped
-  // (their intake is unknown), so the line stays flat there.
-  const fatData: FatPoint[] = useMemo(() => {
-    let cumulative = 0;
-    return chartData.map((d) => {
-      const dayGrams = d.calories > 0 ? fatChangeGrams(d.calories) : null;
-      cumulative += dayGrams ?? 0;
-      return { date: d.date, dayGrams, cumulativeGrams: cumulative };
-    });
-  }, [chartData]);
-  const fatTotal = fatData.length ? fatData[fatData.length - 1].cumulativeGrams : 0;
+  const fatTotal = chartData.length ? chartData[chartData.length - 1].cumulativeFatGrams : 0;
 
   const dayTotal = dayEntries.reduce((s, e) => s + e.calories, 0);
   const dayFat = dayEntries.length > 0 ? fatChangeGrams(dayTotal) : null;
@@ -408,12 +397,7 @@ export default function Home() {
         <Card>
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-base">日ごとのカロリー</CardTitle>
-                <CardDescription>
-                  記録日の平均 {formatKcal(average)}（バーをタップでその日を表示）
-                </CardDescription>
-              </div>
+              <CardTitle className="text-base">カロリーと脂肪の増減</CardTitle>
               <div className="flex shrink-0 rounded-md border p-0.5">
                 {RANGES.map((r) => (
                   <button
@@ -429,31 +413,30 @@ export default function Home() {
                 ))}
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <div className="rounded-md bg-muted px-3 py-2">
+                <p className="text-xs text-muted-foreground">記録日の平均</p>
+                <p className="font-semibold tabular-nums">{formatKcal(average)}</p>
+              </div>
+              <div className="rounded-md bg-muted px-3 py-2">
+                <p className="text-xs text-muted-foreground">直近{range}日の脂肪（推定）</p>
+                <p
+                  className={cn(
+                    "font-semibold tabular-nums",
+                    fatTotal > 0 ? "text-orange-600 dark:text-orange-400" : "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {formatFatKg(fatTotal)}
+                </p>
+              </div>
+            </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-2">
             <CalorieChart data={chartData} selectedDate={selectedDate} onSelectDate={changeDate} />
-          </CardContent>
-        </Card>
-
-        {/* Cumulative fat change */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">脂肪の増減（累計・推定）</CardTitle>
-            <CardDescription>
-              直近{range}日で{" "}
-              <span
-                className={cn(
-                  "font-semibold tabular-nums",
-                  fatTotal > 0 ? "text-orange-600 dark:text-orange-400" : "text-emerald-600 dark:text-emerald-400"
-                )}
-              >
-                {formatFatKg(fatTotal)}
-              </span>
-              （1日 {formatKcal(BASELINE_KCAL)} を基準、脂肪1kg = {formatKcal(KCAL_PER_KG_FAT)} で計算。記録のない日は含めない）
+            <CardDescription className="text-xs">
+              タップでその日を表示。脂肪は1日 {formatKcal(BASELINE_KCAL)} を基準に、脂肪1kg ={" "}
+              {formatKcal(KCAL_PER_KG_FAT)} で換算（記録のない日は含めない）。
             </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <FatChart data={fatData} selectedDate={selectedDate} onSelectDate={changeDate} />
           </CardContent>
         </Card>
       </main>
