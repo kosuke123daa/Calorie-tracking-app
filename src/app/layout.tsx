@@ -4,6 +4,12 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "カロリー記録 | Calorie Tracker",
   description: "毎日の摂取カロリーを記録してグラフで確認するアプリ",
+  // Name and look when saved to the iPhone home screen (icon: app/apple-icon.png).
+  appleWebApp: {
+    title: "カロリー",
+    capable: true,
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
