@@ -51,7 +51,7 @@ export default function Home() {
   const [authChecked, setAuthChecked] = useState(false);
   const [today, setToday] = useState(() => toDateKey(new Date()));
   const [selectedDate, setSelectedDate] = useState(today);
-  const [range, setRange] = useState<Range>(90);
+  const [range, setRange] = useState<Range>("all");
   const [firstDate, setFirstDate] = useState<string | null>(null);
   const [frequent, setFrequent] = useState<FrequentFood[]>([]);
 
