@@ -14,6 +14,7 @@ import {
   addDays,
   BASELINE_KCAL,
   cn,
+  daysBetween,
   fatChangeGrams,
   formatDateLabel,
   formatFatGrams,
@@ -35,14 +36,24 @@ const CalorieChart = dynamic(
   }
 );
 
-const RANGES = [7, 30, 90] as const;
+const RANGES = [30, 90, "all"] as const;
+type Range = (typeof RANGES)[number];
+const rangeLabel = (r: Range) => (r === "all" ? "全期間" : `${r}日`);
+
+interface FrequentFood {
+  name: string;
+  calories: number;
+  count: number;
+}
 
 export default function Home() {
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
   const [today, setToday] = useState(() => toDateKey(new Date()));
   const [selectedDate, setSelectedDate] = useState(today);
-  const [range, setRange] = useState<(typeof RANGES)[number]>(30);
+  const [range, setRange] = useState<Range>(90);
+  const [firstDate, setFirstDate] = useState<string | null>(null);
+  const [frequent, setFrequent] = useState<FrequentFood[]>([]);
 
   const [dayEntries, setDayEntries] = useState<CalorieEntry[]>([]);
   const [rangeEntries, setRangeEntries] = useState<CalorieEntry[]>([]);
@@ -70,14 +81,18 @@ export default function Home() {
     return () => clearInterval(id);
   }, []);
 
-  const rangeStart = addDays(today, -(range - 1));
+  // "all" starts at the first record (or today when there are none yet).
+  const rangeDays =
+    range === "all" ? Math.max(1, daysBetween(firstDate && firstDate < today ? firstDate : today, today) + 1) : range;
+  const rangeStart = addDays(today, -(rangeDays - 1));
 
   const fetchEntries = useCallback(async () => {
     setLoading(true);
     try {
-      const [dayRes, rangeRes] = await Promise.all([
+      const [dayRes, rangeRes, statsRes] = await Promise.all([
         authedFetch(`/api/entries?from=${selectedDate}&to=${selectedDate}`),
         authedFetch(`/api/entries?from=${rangeStart}&to=${today}`),
+        authedFetch("/api/stats"),
       ]);
       if (dayRes.status === 401 || rangeRes.status === 401) {
         router.replace("/login");
@@ -85,6 +100,11 @@ export default function Home() {
       }
       if (dayRes.ok) setDayEntries(await dayRes.json());
       if (rangeRes.ok) setRangeEntries(await rangeRes.json());
+      if (statsRes.ok) {
+        const stats = (await statsRes.json()) as { firstDate: string | null; frequent: FrequentFood[] };
+        setFirstDate(stats.firstDate);
+        setFrequent(stats.frequent);
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -102,14 +122,14 @@ export default function Home() {
     const totals = new Map<string, number>();
     for (const e of rangeEntries) totals.set(e.eaten_on, (totals.get(e.eaten_on) ?? 0) + e.calories);
     let cumulative = 0;
-    return Array.from({ length: range }, (_, i) => {
+    return Array.from({ length: rangeDays }, (_, i) => {
       const date = addDays(rangeStart, i);
       const calories = totals.get(date) ?? 0;
       const fatGrams = calories > 0 ? fatChangeGrams(calories) : null;
       cumulative += fatGrams ?? 0;
       return { date, calories, fatGrams, cumulativeFatGrams: cumulative };
     });
-  }, [rangeEntries, range, rangeStart]);
+  }, [rangeEntries, rangeDays, rangeStart]);
   const fatTotal = chartData.length ? chartData[chartData.length - 1].cumulativeFatGrams : 0;
 
   const dayTotal = dayEntries.reduce((s, e) => s + e.calories, 0);
@@ -328,6 +348,30 @@ export default function Home() {
 
             <form onSubmit={handleSubmit} className="border-t pt-4 space-y-3">
               <p className="text-sm font-medium">{editing ? "記録を編集" : "記録を追加"}</p>
+              {frequent.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="frequent">よく食べるもの</Label>
+                  <select
+                    id="frequent"
+                    value=""
+                    onChange={(e) => {
+                      const food = frequent[Number(e.target.value)];
+                      if (!food) return;
+                      setName(food.name);
+                      setCalories(String(food.calories));
+                      setEstimateNote("");
+                    }}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <option value="">選ぶと下に入力されます</option>
+                    {frequent.map((food, i) => (
+                      <option key={food.name} value={i}>
+                        {food.name}（{formatKcal(food.calories)}・{food.count}回）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
                 <div className="flex-1 space-y-1.5">
                   <Label htmlFor="name">食べたもの</Label>
@@ -408,7 +452,7 @@ export default function Home() {
                       range === r ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
                     )}
                   >
-                    {r}日
+                    {rangeLabel(r)}
                   </button>
                 ))}
               </div>
@@ -419,7 +463,7 @@ export default function Home() {
                 <p className="font-semibold tabular-nums">{formatKcal(average)}</p>
               </div>
               <div className="rounded-md bg-muted px-3 py-2">
-                <p className="text-xs text-muted-foreground">直近{range}日の脂肪（推定）</p>
+                <p className="text-xs text-muted-foreground">{range === "all" ? "全期間" : `直近${range}日`}の脂肪（推定）</p>
                 <p
                   className={cn(
                     "font-semibold tabular-nums",

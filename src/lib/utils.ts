@@ -53,3 +53,8 @@ export function formatFatGrams(g: number): string {
 export function formatFatKg(g: number): string {
   return `${signed(g / 1000, 2)} kg`;
 }
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((parseDateKey(to).getTime() - parseDateKey(from).getTime()) / 86_400_000);
+}

@@ -8,6 +8,8 @@ import {
 } from "@/lib/supabase";
 import { isDateKey, parseEntryInput } from "@/lib/validate";
 
+const PAGE_SIZE = 1000;
+
 const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 // GET /api/entries?from=YYYY-MM-DD&to=YYYY-MM-DD
@@ -21,19 +23,27 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "from and to must be YYYY-MM-DD" }, { status: 400 });
   }
 
-  const { data, error } = await withNutrientColumns((nutrients) =>
-    getSupabaseServiceClient()
-      .from(ENTRIES_TABLE)
-      .select([...BASE_COLUMNS, ...nutrients].join(", "))
-      .eq("user_id", user.id)
-      .gte("eaten_on", from)
-      .lte("eaten_on", to)
-      .order("eaten_on", { ascending: true })
-      .order("created_at", { ascending: true })
-  );
+  // PostgREST caps each response at 1000 rows, so long ranges ("all time") are read in pages.
+  const rows: unknown[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await withNutrientColumns((nutrients) =>
+      getSupabaseServiceClient()
+        .from(ENTRIES_TABLE)
+        .select([...BASE_COLUMNS, ...nutrients].join(", "))
+        .eq("user_id", user.id)
+        .gte("eaten_on", from)
+        .lte("eaten_on", to)
+        .order("eaten_on", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1)
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) break;
+  }
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data);
+  return NextResponse.json(rows);
 }
 
 // POST accepts one entry, or an array of entries (saved together).
