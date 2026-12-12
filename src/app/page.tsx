@@ -25,6 +25,7 @@ import {
 } from "@/lib/utils";
 import type { CalorieEntry, FrequentFood } from "@/types/calorie";
 import { FoodRanking } from "@/components/calorie/FoodRanking";
+import { DuplicateMerge } from "@/components/calorie/DuplicateMerge";
 import type { DailyPoint } from "@/components/calorie/CalorieChart";
 import { PhotoEstimate } from "@/components/calorie/PhotoEstimate";
 import { formatGrams, formatMicrograms, NutrientEstimate } from "@/components/calorie/NutrientEstimate";
@@ -269,7 +270,7 @@ export default function Home() {
       </header>
 
       {tab === "ranking" && (
-        <main className="max-w-3xl mx-auto px-4 py-6">
+        <main className="max-w-3xl mx-auto px-4 py-6 space-y-6">
           <FoodRanking
             foods={frequent}
             loading={loading}
@@ -282,6 +283,7 @@ export default function Home() {
               window.scrollTo({ top: 0 });
             }}
           />
+          <DuplicateMerge onMerged={fetchEntries} />
         </main>
       )}
 
