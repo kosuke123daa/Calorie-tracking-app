@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ENTRIES_TABLE, getRequestUser, getSupabaseServiceClient } from "@/lib/supabase";
 
 const PAGE_SIZE = 1000; // PostgREST returns at most 1000 rows per request by default
-const TOP_COUNT = 10;
+const TOP_COUNT = 50; // ranking tab shows 50; the input dropdown uses the top 20
 
 interface Row {
   name: string;
@@ -10,7 +10,7 @@ interface Row {
   eaten_on: string;
 }
 
-// GET /api/stats -> { firstDate, frequent: [{ name, calories, count }] }
+// GET /api/stats -> { firstDate, frequent: [{ name, calories, count, lastDate }] }
 // firstDate: the user's earliest record (for the "all time" chart range).
 // frequent: the foods entered most often, with the calories used the last time.
 export async function GET(request: NextRequest) {
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   const frequent = [...byName.values()]
     .sort((a, b) => b.count - a.count || b.lastDate.localeCompare(a.lastDate))
     .slice(0, TOP_COUNT)
-    .map(({ name, calories, count }) => ({ name, calories, count }));
+    .map(({ name, calories, count, lastDate }) => ({ name, calories, count, lastDate }));
 
   return NextResponse.json({
     firstDate: rows.length ? rows[rows.length - 1].eaten_on : null,

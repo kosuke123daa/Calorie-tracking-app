@@ -23,7 +23,8 @@ import {
   KCAL_PER_KG_FAT,
   toDateKey,
 } from "@/lib/utils";
-import type { CalorieEntry } from "@/types/calorie";
+import type { CalorieEntry, FrequentFood } from "@/types/calorie";
+import { FoodRanking } from "@/components/calorie/FoodRanking";
 import type { DailyPoint } from "@/components/calorie/CalorieChart";
 import { PhotoEstimate } from "@/components/calorie/PhotoEstimate";
 import { formatGrams, formatMicrograms, NutrientEstimate } from "@/components/calorie/NutrientEstimate";
@@ -40,11 +41,7 @@ const RANGES = [30, 90, "all"] as const;
 type Range = (typeof RANGES)[number];
 const rangeLabel = (r: Range) => (r === "all" ? "全期間" : `${r}日`);
 
-interface FrequentFood {
-  name: string;
-  calories: number;
-  count: number;
-}
+const DROPDOWN_COUNT = 20;
 
 export default function Home() {
   const router = useRouter();
@@ -54,6 +51,7 @@ export default function Home() {
   const [range, setRange] = useState<Range>("all");
   const [firstDate, setFirstDate] = useState<string | null>(null);
   const [frequent, setFrequent] = useState<FrequentFood[]>([]);
+  const [tab, setTab] = useState<"main" | "ranking">("main");
 
   const [dayEntries, setDayEntries] = useState<CalorieEntry[]>([]);
   const [rangeEntries, setRangeEntries] = useState<CalorieEntry[]>([]);
@@ -246,9 +244,48 @@ export default function Home() {
             ログアウト
           </Button>
         </div>
+        <nav className="max-w-3xl mx-auto px-4 flex gap-1" aria-label="画面の切り替え">
+          {(
+            [
+              ["main", "記録"],
+              ["ranking", "ランキング"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={cn(
+                "px-4 py-2 text-sm border-b-2 -mb-px",
+                tab === key
+                  ? "border-primary text-foreground font-medium"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-6 space-y-6">
+      {tab === "ranking" && (
+        <main className="max-w-3xl mx-auto px-4 py-6">
+          <FoodRanking
+            foods={frequent}
+            loading={loading}
+            onPick={(food) => {
+              setEditing(null);
+              setName(food.name);
+              setCalories(String(food.calories));
+              setEstimateNote("");
+              setTab("main");
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        </main>
+      )}
+
+      <main className={cn("max-w-3xl mx-auto px-4 py-6 space-y-6", tab !== "main" && "hidden")}>
         {/* Day entries */}
         <Card>
           <CardHeader className="pb-4">
@@ -364,7 +401,7 @@ export default function Home() {
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <option value="">選ぶと下に入力されます</option>
-                    {frequent.map((food, i) => (
+                    {frequent.slice(0, DROPDOWN_COUNT).map((food, i) => (
                       <option key={food.name} value={i}>
                         {food.name}（{formatKcal(food.calories)}・{food.count}回）
                       </option>

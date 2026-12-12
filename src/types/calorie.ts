@@ -10,3 +10,11 @@ export interface CalorieEntry {
 }
 
 export type CalorieEntryInput = Pick<CalorieEntry, "eaten_on" | "name" | "calories">;
+
+/** A food from the "most often eaten" ranking (/api/stats). */
+export interface FrequentFood {
+  name: string;
+  calories: number; // calories used the last time it was entered
+  count: number;
+  lastDate: string; // YYYY-MM-DD
+}
