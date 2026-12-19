@@ -35,7 +35,7 @@ export function formatDateLabel(key: string): string {
 }
 
 /** Daily energy baseline used to estimate fat gain/loss (kcal). */
-export const BASELINE_KCAL = 2500;
+export const BASELINE_KCAL = 2200;
 /** Rough energy content of 1 kg of body fat (kcal). */
 export const KCAL_PER_KG_FAT = 7200;
 
