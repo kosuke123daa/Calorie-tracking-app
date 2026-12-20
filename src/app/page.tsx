@@ -25,6 +25,7 @@ import {
 } from "@/lib/utils";
 import type { CalorieEntry, FrequentFood } from "@/types/calorie";
 import { FoodRanking } from "@/components/calorie/FoodRanking";
+import { FoodNameInput } from "@/components/calorie/FoodNameInput";
 import { DuplicateMerge } from "@/components/calorie/DuplicateMerge";
 import type { DailyPoint } from "@/components/calorie/CalorieChart";
 import { PhotoEstimate } from "@/components/calorie/PhotoEstimate";
@@ -52,6 +53,7 @@ export default function Home() {
   const [range, setRange] = useState<Range>("all");
   const [firstDate, setFirstDate] = useState<string | null>(null);
   const [frequent, setFrequent] = useState<FrequentFood[]>([]);
+  const [allFoods, setAllFoods] = useState<FrequentFood[]>([]);
   const [tab, setTab] = useState<"main" | "ranking">("main");
 
   const [dayEntries, setDayEntries] = useState<CalorieEntry[]>([]);
@@ -100,9 +102,14 @@ export default function Home() {
       if (dayRes.ok) setDayEntries(await dayRes.json());
       if (rangeRes.ok) setRangeEntries(await rangeRes.json());
       if (statsRes.ok) {
-        const stats = (await statsRes.json()) as { firstDate: string | null; frequent: FrequentFood[] };
+        const stats = (await statsRes.json()) as {
+          firstDate: string | null;
+          frequent: FrequentFood[];
+          foods?: FrequentFood[];
+        };
         setFirstDate(stats.firstDate);
         setFrequent(stats.frequent);
+        setAllFoods(stats.foods ?? stats.frequent);
       }
     } catch (e) {
       console.error(e);
@@ -414,16 +421,20 @@ export default function Home() {
               <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
                 <div className="flex-1 space-y-1.5">
                   <Label htmlFor="name">食べたもの</Label>
-                  <Input
+                  <FoodNameInput
                     id="name"
                     value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
+                    onChange={(value) => {
+                      setName(value);
                       setEstimateNote("");
                     }}
+                    onPick={(food) => {
+                      setName(food.name);
+                      setCalories(String(food.calories));
+                      setEstimateNote("");
+                    }}
+                    foods={allFoods}
                     placeholder="例: 牛丼 並盛"
-                    maxLength={200}
-                    required
                   />
                 </div>
                 <div className="sm:w-48 space-y-1.5">
